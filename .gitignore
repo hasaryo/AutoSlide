@@ -1,0 +1,27 @@
+# dot folders
+.cache/
+.idea/
+.vs/
+.vscode/
+.xmake/
+
+# build & output folders
+build/
+out/
+final/
+vs*/
+
+# archives & binaries
+*.7z
+*.zip
+*.dll
+*.pdb
+*.log
+*.user
+*.autoslide.tmp
+compile_commands.json
+
+# library checkouts, see README.md
+refs/
+
+nexus/
