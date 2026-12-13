@@ -1,6 +1,6 @@
 # AutoSlide
 
-SKSE plugin for Skyrim SE (`1.5.97`), AE (`1.6.x`) and VR (`1.4.15`) that runs your BodySlide builds when the game starts. Install an armor, start the game, done.
+SKSE plugin for Skyrim SE (`1.5.97`), AE (`1.6.x`, `1.7.x`) and VR (`1.4.15`) that runs your BodySlide builds when the game starts. Install an armor, start the game, done.
 
 ## Features
 - Builds the body and armor your load order uses, with morphs for RaceMenu, OBody NG and BodyGen.
