@@ -167,4 +167,28 @@ namespace AutoSlide::PathUtil
 		}
 		return p == normPat.size();
 	}
+
+	std::filesystem::path PathFromSetting(std::string_view setting)
+	{
+		std::string value(setting);
+		if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
+			value = value.substr(1, value.size() - 2);
+		}
+		if (!value.starts_with('/') || value.starts_with("//")) {
+			return Utf8Path(value);
+		}
+		// Wine converts Linux paths itself.
+		using WineGetDosFileName = WCHAR*(CDECL*)(LPCSTR);
+		if (const auto toDos = reinterpret_cast<WineGetDosFileName>(
+				::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), "wine_get_dos_file_name"))) {
+			if (WCHAR* dos = toDos(value.c_str())) {
+				std::filesystem::path path(dos);
+				::HeapFree(::GetProcessHeap(), 0, dos);
+				return path;
+			}
+		}
+		// Wine shows the Linux root as drive Z: unless it was changed.
+		std::ranges::replace(value, '/', '\\');
+		return Utf8Path("Z:" + value);
+	}
 }

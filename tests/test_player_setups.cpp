@@ -527,3 +527,55 @@ TEST_CASE("Changing sPreset reshapes armor from its original mesh", "[autoconfor
 		}
 	}
 }
+
+TEST_CASE("sNeverBuild leaves out outfits, groups and folders, but never the body", "[planner][catalog][exclude]")
+{
+	Scene scene(true);
+	const auto bsDir = scene.dataDir / "CalienteTools" / "BodySlide";
+	REQUIRE(WriteTextFile(bsDir / "SliderSets" / "CuirassUBE.osp",
+		MakeOsp("Cuirass UBE", "Cuirass.nif", "meshes\\armor\\test", "cuirass", "CuirassShape", "Cuirass.osd", "Breasts", "CuirassBreasts")));
+	REQUIRE(WriteTextFile(bsDir / "SliderGroups" / "ube.xml",
+		R"(<SliderGroups><Group name="UBE 2.0 Outfits"><Member name="Cuirass UBE"/></Group></SliderGroups>)"));
+	REQUIRE(scene.catalog.Scan(ProjectLocator::Locate(scene.dataDir, "")));
+
+	const auto plan = [&](const std::vector<std::string>& names, const std::vector<std::string>& paths) {
+		scene.catalog.ResolveConflicts({}, PathUtil::PathToUtf8(scene.dataDir), {}, names);
+		scene.pcfg.femaleRefSliders = &scene.catalog.FindWinnerByStem(kBody)->sliderNames;
+		scene.pcfg.neverBuildGlobs = paths;
+		return scene.Plan();
+	};
+	const auto builds = [](const PlanResult& result, const std::string& stem) {
+		return std::ranges::any_of(result.units, [&](const PlannedUnit& u) { return u.outputStem == stem; });
+	};
+
+	// Another version of the outfit takes over, by group or by outfit name
+	plan({ "ube*" }, {});
+	REQUIRE(scene.catalog.FindWinnerByStem(kCuirass)->name == "Cuirass");
+	plan({ "Cuirass" }, {});
+	REQUIRE(scene.catalog.FindWinnerByStem(kCuirass)->name == "Cuirass UBE");
+
+	// No version left: neither built nor conformed instead
+	auto result = plan({ "Cuirass*" }, {});
+	REQUIRE(scene.catalog.IsExcluded(kCuirass));
+	REQUIRE_FALSE(builds(result, kCuirass));
+	REQUIRE(std::ranges::count(result.skipped, SkipReason::Excluded, &SkippedUnit::reason) == 1);
+	REQUIRE(builds(result, kCoat));
+
+	// Folders, also for armor without BodySlide files
+	result = plan({}, { "meshes\\armor\\nonosp\\*" });
+	REQUIRE_FALSE(builds(result, kCoat));
+	REQUIRE(builds(result, kCuirass));
+	result = plan({}, { "meshes/armor/*" });
+	REQUIRE_FALSE(builds(result, kCoat));
+	REQUIRE_FALSE(builds(result, kCuirass));
+
+	// Body, hands and feet are never left out
+	result = plan({ "Body*" }, { "meshes\\actors\\*" });
+	REQUIRE(builds(result, kBody));
+	REQUIRE(builds(result, kCoat));
+
+	// Nothing left out without the setting
+	result = plan({}, {});
+	REQUIRE(result.units.size() == 5);
+	REQUIRE_FALSE(scene.catalog.IsExcluded(kCuirass));
+}

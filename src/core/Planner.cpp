@@ -143,6 +143,11 @@ namespace AutoSlide
 			}
 			const std::string& presetName = presetFor(stem);
 
+			if (!Catalog::IsSkinStem(stem) && MatchesAnyGlob(config.neverBuildGlobs, stem)) {
+				result.skipped.push_back(SkippedUnit{ stem, entry->name, SkipReason::Excluded, "sNeverBuild" });
+				continue;
+			}
+
 			const bool isReferenced = referencedStems.contains(stem);
 			const bool isAlwaysBuild = MatchesAnyGlob(config.alwaysBuildGlobs, stem);
 
@@ -417,6 +422,11 @@ namespace AutoSlide
 		if (config.autoConform && config.buildTriMorphs && stemMeta) {
 			for (const auto& [stem, meta] : *stemMeta) {
 				countProgress();
+				// Its BodySlide sets were left out on purpose, so it must not be conformed instead.
+				if (catalog.IsExcluded(stem) || (!Catalog::IsSkinStem(stem) && MatchesAnyGlob(config.neverBuildGlobs, stem))) {
+					result.skipped.push_back(SkippedUnit{ stem, "AutoConform", SkipReason::Excluded, "sNeverBuild" });
+					continue;
+				}
 				if (catalog.WinnersByStem().contains(stem) ||
 					Catalog::IsSkinStem(stem) ||
 					meta.isWorldModelOnly ||

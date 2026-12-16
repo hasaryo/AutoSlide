@@ -20,6 +20,7 @@ namespace AutoSlide::Settings
 			std::string preset = "auto";
 			std::string bodySlidePath;
 			std::string outputMod = "AutoSlide Output";
+			std::string outputPath;
 			bool buildBody = true;
 			bool buildTriMorphs = true;
 			bool buildWorldModels = true;
@@ -32,6 +33,7 @@ namespace AutoSlide::Settings
 			float progressWindowDelaySec = 2.0f;
 			bool refreshLoadedActors = true;
 			std::vector<std::string> alwaysBuildGlobs;
+			std::vector<std::string> neverBuild;
 			bool debugLogging = false;
 			bool autoConform = true;
 			bool autoConformBsa = true;
@@ -163,6 +165,8 @@ namespace AutoSlide::Settings
 					data.bodySlidePath = std::string(val);
 				} else if (key == "soutputmod") {
 					data.outputMod = std::string(val);
+				} else if (key == "soutputpath") {
+					data.outputPath = std::string(val);
 				} else if (key == "bbuildbody") {
 					TryParseBool(val, data.buildBody);
 				} else if (key == "bbuildtrimorphs") {
@@ -210,6 +214,8 @@ namespace AutoSlide::Settings
 					TryParseBool(val, data.refreshLoadedActors);
 				} else if (key == "salwaysbuild") {
 					data.alwaysBuildGlobs = ParseCommaList(val);
+				} else if (key == "sneverbuild") {
+					data.neverBuild = ParseCommaList(val);
 				} else if (key == "bdebuglogging") {
 					TryParseBool(val, data.debugLogging);
 				} else if (key == "bautoconform") {
@@ -276,6 +282,12 @@ namespace AutoSlide::Settings
 	{
 		std::lock_guard<std::mutex> lock(g_mutex);
 		return g_cfg.outputMod;
+	}
+
+	std::string GetOutputPath()
+	{
+		std::lock_guard<std::mutex> lock(g_mutex);
+		return g_cfg.outputPath;
 	}
 
 	bool BuildBody()
@@ -352,6 +364,22 @@ namespace AutoSlide::Settings
 	{
 		std::lock_guard<std::mutex> lock(g_mutex);
 		return g_cfg.alwaysBuildGlobs;
+	}
+
+	std::vector<std::string> GetNeverBuildPaths()
+	{
+		std::lock_guard<std::mutex> lock(g_mutex);
+		std::vector<std::string> out;
+		std::ranges::copy_if(g_cfg.neverBuild, std::back_inserter(out), [](const std::string& e) { return e.find_first_of("\\/") != std::string::npos; });
+		return out;
+	}
+
+	std::vector<std::string> GetNeverBuildNames()
+	{
+		std::lock_guard<std::mutex> lock(g_mutex);
+		std::vector<std::string> out;
+		std::ranges::copy_if(g_cfg.neverBuild, std::back_inserter(out), [](const std::string& e) { return e.find_first_of("\\/") == std::string::npos; });
+		return out;
 	}
 
 	bool DebugLogging()

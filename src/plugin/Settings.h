@@ -17,6 +17,7 @@ namespace AutoSlide::Settings
 	std::string GetPreset();
 	std::string GetBodySlidePath();
 	std::string GetOutputMod();
+	std::string GetOutputPath();
 	bool BuildBody();
 	bool BuildTriMorphs();
 	bool BuildWorldModels();
@@ -30,6 +31,9 @@ namespace AutoSlide::Settings
 	float GetProgressWindowDelaySec();
 	bool RefreshLoadedActors();
 	std::vector<std::string> GetAlwaysBuildGlobs();
+	// sNeverBuild, split into mesh paths (entries with a slash) and set or group names.
+	std::vector<std::string> GetNeverBuildPaths();
+	std::vector<std::string> GetNeverBuildNames();
 	bool DebugLogging();
 	bool AutoConform();
 	bool AutoConformBsa();

@@ -29,4 +29,8 @@ namespace AutoSlide::PathUtil
 
 	// Case-insensitive glob matching supporting '*' and '?'.
 	bool GlobMatchInsens(std::string_view pattern, std::string_view text);
+
+	// A folder written in AutoSlide.ini, with or without quotes. Under Wine or Proton it may also be a
+	// Linux path such as /home/name/mods.
+	std::filesystem::path PathFromSetting(std::string_view setting);
 }

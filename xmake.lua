@@ -2,7 +2,7 @@
 set_xmakever("3.0.0")
 
 set_project("AutoSlide")
-set_version("1.0.0")
+set_version("1.1.0")
 set_license("GPL-3.0-or-later")
 set_languages("c++23")
 set_arch("x64")

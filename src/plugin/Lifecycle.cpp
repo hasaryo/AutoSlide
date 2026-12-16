@@ -34,7 +34,9 @@
 #include <condition_variable>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <limits>
 #include <mutex>
 #include <sstream>
@@ -64,6 +66,8 @@ namespace AutoSlide::Lifecycle
 			std::filesystem::path outputDir;
 			std::filesystem::path overwriteDir;  // MO2 only
 			std::string outputModName;
+			// The mod manager does not show the output folder in Data\, so only OutputMount makes it visible.
+			bool outputHiddenFromData = false;
 			std::size_t outputModPriorityRank = (std::numeric_limits<std::size_t>::max)();
 			std::string femalePreset;  // empty = zeroed sliders
 			std::string malePreset;
@@ -97,6 +101,18 @@ namespace AutoSlide::Lifecycle
 			return GetOutputDir() / "SKSE" / "Plugins" / "AutoSlide" / "Backup";
 		}
 
+		// The output folder is shown in Data\ when AutoSlide's record is the same in both places.
+		bool IsOutputHiddenFromData()
+		{
+			const auto rel = std::filesystem::path("SKSE") / "Plugins" / "AutoSlide" / "manifest.json";
+			const auto read = [](const std::filesystem::path& path) {
+				std::ifstream in(path, std::ios::binary);
+				return in ? std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()) : std::string{};
+			};
+			const std::string own = read(g_early.outputDir / rel);
+			return !own.empty() && own != read(GetDataDir() / rel);
+		}
+
 		std::string CurrentUtcIso8601()
 		{
 			const auto now = std::chrono::system_clock::now();
@@ -117,16 +133,20 @@ namespace AutoSlide::Lifecycle
 
 		std::atomic<bool> g_inGame{ false };
 		std::atomic<bool> g_gatePassed{ false };
-		std::atomic<bool> g_sessionQueuedBuilds{ false };
+		std::atomic<bool> g_sessionBuiltNew{ false };
 
 		std::mutex g_verifyMutex;
 		std::string g_sampleVerifyRelNif;
 		std::string g_sampleVerifyFp;
 		bool g_sampleVerifyExistsInData = false;
 
+		// Puts the output folder above everything else, so that meshes built in this session are used
+		// without a restart. Not done otherwise: patches made from these meshes later, like PGPatcher's,
+		// have to win over them.
 		void EnsureOutputMountVerifiedOnMainThread()
 		{
-			if (!WritesOutsideData() || !g_sessionQueuedBuilds.load(std::memory_order_acquire)) {
+			if (!WritesOutsideData() ||
+				!(g_sessionBuiltNew.load(std::memory_order_acquire) || g_early.outputHiddenFromData)) {
 				return;
 			}
 			OutputMount::EnsureMounted(g_early.outputDir);
@@ -192,7 +212,21 @@ namespace AutoSlide::Lifecycle
 			const std::string outputModSetting = Settings::GetOutputMod();
 			const auto mo2Out = g_early.catalog.ResolveMo2OutputMod(outputModSetting, dataDir);
 			g_early.overwriteDir = mo2Out.overwriteDir;
-			if (mo2Out.status == Mo2OutputModResult::Status::Enabled) {
+			if (const std::string outputPath = Settings::GetOutputPath(); !outputPath.empty()) {
+				const auto dir = PathUtil::PathFromSetting(outputPath);
+				std::error_code ec;
+				std::filesystem::create_directories(dir, ec);
+				if (std::filesystem::is_directory(dir, ec)) {
+					g_early.outputDir = dir;
+					logs::info("EarlyPass: writing to '{}' (sOutputPath)", PathUtil::PathToUtf8(dir));
+				} else {
+					logs::warn("EarlyPass: ignoring sOutputPath '{}': the folder '{}' does not exist and could not be created",
+						outputPath, PathUtil::PathToUtf8(dir));
+				}
+			}
+			if (!g_early.outputDir.empty()) {
+				// sOutputPath decides
+			} else if (mo2Out.status == Mo2OutputModResult::Status::Enabled) {
 				g_early.outputDir = mo2Out.dir;
 				g_early.outputModName = mo2Out.matchedModName;
 				g_early.outputModPriorityRank = mo2Out.priorityRank;
@@ -220,6 +254,11 @@ namespace AutoSlide::Lifecycle
 			}
 
 			g_early.manifest.Load(GetManifestPath());
+			g_early.outputHiddenFromData = WritesOutsideData() && IsOutputHiddenFromData();
+			if (g_early.outputHiddenFromData) {
+				logs::info("EarlyPass: the game does not see '{}' in Data\\, so AutoSlide shows its meshes to the game itself",
+					PathUtil::PathToUtf8(g_early.outputDir));
+			}
 
 			const std::string presetSetting = Settings::GetPreset();
 			if (!presetSetting.empty() && !PathUtil::EqualsInsens(presetSetting, "auto") &&
@@ -243,7 +282,7 @@ namespace AutoSlide::Lifecycle
 			g_early.femalePreset = presets[kFemaleBodyStem].name;
 			g_early.malePreset = presets[kMaleBodyStem].name;
 
-			g_early.catalog.ResolveConflicts(Settings::GetOutputChoices(), dataDirUtf8, installedBodies);
+			g_early.catalog.ResolveConflicts(Settings::GetOutputChoices(), dataDirUtf8, installedBodies, Settings::GetNeverBuildNames());
 			if (g_early.outputModPriorityRank > 0 &&
 				g_early.outputModPriorityRank != (std::numeric_limits<std::size_t>::max)()) {
 				std::string shadowingMod;
@@ -398,6 +437,7 @@ namespace AutoSlide::Lifecycle
 			if (!out.keptInstalled) {
 				if (WritesOutsideData()) {
 					RememberSampleForMountCheck(out);
+					g_sessionBuiltNew.store(true, std::memory_order_release);
 				}
 				if (g_gatePassed.load(std::memory_order_acquire)) {
 					std::lock_guard<std::mutex> lock(g_lateMutex);
@@ -477,7 +517,8 @@ namespace AutoSlide::Lifecycle
 			if (!hidden.empty()) {
 				logs::warn("{} file(s) in MO2's Overwrite folder hide the ones AutoSlide builds (for example '{}'). "
 				           "Right-click Overwrite in MO2, choose 'Create Mod' and place that mod above '{}'",
-					hidden.size(), *hidden.begin(), g_early.outputModName);
+					hidden.size(), *hidden.begin(),
+					g_early.outputModName.empty() ? PathUtil::PathToUtf8(g_early.outputDir) : g_early.outputModName);
 			}
 		}
 
@@ -501,11 +542,18 @@ namespace AutoSlide::Lifecycle
 			}
 
 			std::size_t keptForeign = 0;
+			std::size_t leftOut = 0;
 			for (const auto& s : plan.skipped) {
 				if (s.reason == SkipReason::ForeignFile) {
 					++keptForeign;
 					logs::debug("Kept existing '{}' ('{}'): {}", s.outputStem, s.setName, s.detail);
+				} else if (s.reason == SkipReason::Excluded) {
+					++leftOut;
+					logs::debug("Left out '{}' ('{}'): sNeverBuild", s.outputStem, s.setName);
 				}
+			}
+			if (leftOut > 0) {
+				logs::info("Left out {} mesh(es) because of sNeverBuild (bDebugLogging = true lists them)", leftOut);
 			}
 			if (keptForeign > 0) {
 				logs::info("Kept {} existing mesh(es) without comparing them, because of sLooseFilePolicy or morphs made by "
@@ -545,15 +593,6 @@ namespace AutoSlide::Lifecycle
 
 			if (plan.units.empty()) {
 				return;
-			}
-
-			g_sessionQueuedBuilds.store(true, std::memory_order_release);
-			if (WritesOutsideData()) {
-				if (auto* taskIfc = SKSE::GetTaskInterface()) {
-					taskIfc->AddTask([]() {
-						OutputMount::EnsureMounted(g_early.outputDir);
-					});
-				}
 			}
 
 			SchedulerConfig scfg;
@@ -638,10 +677,6 @@ namespace AutoSlide::Lifecycle
 					std::chrono::steady_clock::now() - g_bsaProbeStart).count();
 				logs::info("BSA probe finished in {} ms ({} archive candidate(s))", elapsedMs, outTotal);
 
-				if (WritesOutsideData() && !g_pendingStage1.partial.units.empty()) {
-					OutputMount::EnsureMounted(g_early.outputDir);
-				}
-
 				Planner::FinalizePlanOrder(g_pendingStage1.partial);
 				LaunchPlannedWork(std::move(g_pendingStage1.partial));
 				g_pendingStage1 = Stage1PlanResult{};
@@ -700,6 +735,7 @@ namespace AutoSlide::Lifecycle
 			pcfg.overrideUnmorphedBsa = Settings::OverrideUnmorphedBsa();
 			pcfg.looseFilePolicy = Settings::GetLooseFilePolicy();
 			pcfg.alwaysBuildGlobs = Settings::GetAlwaysBuildGlobs();
+			pcfg.neverBuildGlobs = Settings::GetNeverBuildPaths();
 			pcfg.autoConform = Settings::AutoConform();
 			pcfg.autoConformBsa = Settings::AutoConformBsa();
 			pcfg.conformOptions = Settings::GetConformOptions();

@@ -56,6 +56,8 @@ namespace AutoSlide
 		// False leaves body, hands and feet to the player (sAlwaysBuild still applies).
 		bool buildBody = true;
 		std::vector<std::string> alwaysBuildGlobs;
+		// Paths from sNeverBuild: never built, nor conformed. Body, hands and feet are not affected.
+		std::vector<std::string> neverBuildGlobs;
 
 		// Optional progress counters, readable from another thread while planning runs.
 		std::atomic<std::size_t>* progressDone = nullptr;
@@ -104,7 +106,8 @@ namespace AutoSlide
 		UpToDate,
 		ForeignFile,
 		ArchiveAlreadyMorphed,
-		BodyDisabled
+		BodyDisabled,
+		Excluded  // sNeverBuild
 	};
 
 	struct SkippedUnit

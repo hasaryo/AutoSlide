@@ -379,6 +379,7 @@ namespace AutoSlide
 		setIndexByLowerName_.clear();
 		candidatesByStem_.clear();
 		winnersByStem_.clear();
+		excludedStems_.clear();
 		conflictLog_.clear();
 		presets_.Clear();
 		selectedPreset_.clear();
@@ -502,9 +503,11 @@ namespace AutoSlide
 	void Catalog::ResolveConflicts(
 		const std::unordered_map<std::string, std::string>& iniOutputChoices,
 		const std::string& dataFolder,
-		const InstalledBodies& installedBodies)
+		const InstalledBodies& installedBodies,
+		const std::vector<std::string>& neverBuild)
 	{
 		winnersByStem_.clear();
+		excludedStems_.clear();
 		conflictLog_.clear();
 
 		auto resolveOne = [&](const std::string& stem, const std::vector<std::size_t>& indices, const std::unordered_set<std::string>& bodyGroups) {
@@ -735,11 +738,33 @@ namespace AutoSlide
 			}
 		}
 
+		const auto isLeftOut = [&](const CatalogSetEntry& set) {
+			const auto named = [&](const std::string& name) {
+				return std::ranges::any_of(neverBuild, [&](const std::string& pattern) { return PathUtil::GlobMatchInsens(pattern, name); });
+			};
+			return named(set.name) || std::ranges::any_of(set.groups, named);
+		};
 		for (const auto& [stem, indices] : candidatesByStem_) {
-			if (!IsBodyStem(stem)) {
+			if (IsBodyStem(stem)) {
+				continue;
+			}
+			if (neverBuild.empty() || IsSkinStem(stem)) {
 				resolveOne(stem, indices, lowerBodyGroups);
+				continue;
+			}
+			std::vector<std::size_t> kept;
+			std::ranges::copy_if(indices, std::back_inserter(kept), [&](std::size_t idx) { return !isLeftOut(sets_[idx]); });
+			if (kept.empty()) {
+				excludedStems_.insert(stem);
+			} else {
+				resolveOne(stem, kept, lowerBodyGroups);
 			}
 		}
+	}
+
+	bool Catalog::IsExcluded(const std::string& stem) const
+	{
+		return excludedStems_.contains(PathUtil::ExtractMeshStem(stem));
 	}
 
 	std::optional<std::string> Catalog::FindPreset(const std::string& name) const

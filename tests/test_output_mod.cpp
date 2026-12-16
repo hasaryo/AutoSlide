@@ -386,3 +386,11 @@ TEST_CASE("Split dataDir vs outputDir builds and auto-conforms without mutating 
 		REQUIRE(coatQueued);
 	}
 }
+
+TEST_CASE("sOutputPath takes Windows and Linux paths", "[settings]")
+{
+	REQUIRE(PathUtil::PathFromSetting("D:\\Mods\\AutoSlide Output") == std::filesystem::path(L"D:\\Mods\\AutoSlide Output"));
+	REQUIRE(PathUtil::PathFromSetting("\"D:\\Mods\\Out\"") == std::filesystem::path(L"D:\\Mods\\Out"));
+	// Outside Wine there is no converter, so the default Z: drive is used.
+	REQUIRE(PathUtil::PathFromSetting("/home/me/Mods/AutoSlide Output") == std::filesystem::path(L"Z:\\home\\me\\Mods\\AutoSlide Output"));
+}

@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace AutoSlide
@@ -100,10 +101,16 @@ namespace AutoSlide
 		// 9. First in scan order (*.osp before *.xml)
 		// For a body mesh, 3 goes before 2, and both only count if they agree with the installed body
 		// or are newer than the one AutoSlide built.
+		// neverBuild: set and group names, with '*' as wildcard, that never win (sNeverBuild). Body, hands
+		// and feet are not affected. A mesh whose sets are all left out gets no winner, see IsExcluded.
 		void ResolveConflicts(
 			const std::unordered_map<std::string, std::string>& iniOutputChoices,
 			const std::string& dataFolder,
-			const InstalledBodies& installedBodies = {});
+			const InstalledBodies& installedBodies = {},
+			const std::vector<std::string>& neverBuild = {});
+
+		// Whether ResolveConflicts left out every set of this mesh.
+		bool IsExcluded(const std::string& stem) const;
 
 		// The installed mod that shapes bodies in game through morphs, or empty if there is none.
 		static std::string FindInGameBodyMod(const std::filesystem::path& dataDir);
@@ -172,6 +179,7 @@ namespace AutoSlide
 		std::unordered_map<std::string, std::size_t> setIndexByLowerName_;
 		std::unordered_map<std::string, std::vector<std::size_t>> candidatesByStem_;
 		std::unordered_map<std::string, const CatalogSetEntry*> winnersByStem_;
+		std::unordered_set<std::string> excludedStems_;
 		std::vector<ConflictResolution> conflictLog_;
 
 		SliderSetGroupCollection groups_;
