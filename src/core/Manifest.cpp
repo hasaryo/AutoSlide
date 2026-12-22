@@ -116,6 +116,20 @@ namespace AutoSlide
 		}
 		j["entries"] = std::move(entriesObj);
 
+		// "replace": set names come from mods and are not always valid UTF-8, which would throw otherwise.
+		const std::string text = j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+
+		// Left alone when nothing changed: replacing the file gives it a new identity, which breaks a
+		// mod manager's hardlink to it (Vortex then reports the manifest as changed after every session).
+		if (std::filesystem::file_size(path, ec) == text.size() && !ec) {
+			std::ifstream existing(path, std::ios::in | std::ios::binary);
+			std::string current(text.size(), '\0');
+			if (existing.read(current.data(), static_cast<std::streamsize>(current.size())) && current == text) {
+				return true;
+			}
+		}
+		ec.clear();
+
 		auto tmpPath = path;
 		tmpPath += L".autoslide.tmp";
 
@@ -124,8 +138,7 @@ namespace AutoSlide
 			if (!out.is_open()) {
 				return false;
 			}
-			// "replace": set names come from mods and are not always valid UTF-8, which would throw otherwise.
-			out << j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+			out << text;
 			out.flush();
 			if (!out.good()) {
 				return false;

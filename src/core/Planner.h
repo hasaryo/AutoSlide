@@ -107,7 +107,8 @@ namespace AutoSlide
 		ForeignFile,
 		ArchiveAlreadyMorphed,
 		BodyDisabled,
-		Excluded  // sNeverBuild
+		Excluded,  // sNeverBuild
+		SetOutput  // Auto-Conform stem whose files a BodySlide set writes
 	};
 
 	struct SkippedUnit

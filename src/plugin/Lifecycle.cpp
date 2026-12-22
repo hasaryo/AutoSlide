@@ -550,6 +550,8 @@ namespace AutoSlide::Lifecycle
 				} else if (s.reason == SkipReason::Excluded) {
 					++leftOut;
 					logs::debug("Left out '{}' ('{}'): sNeverBuild", s.outputStem, s.setName);
+				} else if (s.reason == SkipReason::SetOutput) {
+					logs::debug("Not conforming '{}': {}", s.outputStem, s.detail);
 				}
 			}
 			if (leftOut > 0) {

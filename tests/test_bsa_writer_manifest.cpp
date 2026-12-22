@@ -211,3 +211,28 @@ TEST_CASE("Writer::InspectNifStream inspects AutoSlide marker, BODYTRI, non-root
 	auto garbageMeta = Writer::InspectNifStream(garbage, true, true);
 	REQUIRE_FALSE(garbageMeta.valid);
 }
+
+TEST_CASE("Manifest is left alone when nothing changed, so a mod manager's hardlink survives", "[manifest]")
+{
+	TempDir root("manifest_unchanged");
+	const auto mfPath = root.path / "AutoSlide_Output" / "SKSE" / "Plugins" / "AutoSlide" / "manifest.json";
+	const auto deployed = root.path / "Data" / "manifest.json";
+
+	Manifest mf;
+	mf.Upsert("meshes\\armor\\iron\\cuirass", ManifestEntry{ "IronCuirass", "", "0123456789abcdef", "", {}, "2026-12-09T00:00:00Z" });
+	REQUIRE(mf.SaveAtomic(mfPath));
+
+	// Vortex deploys the output mod's files into Data as hardlinks.
+	std::filesystem::create_directories(deployed.parent_path());
+	std::filesystem::create_hard_link(mfPath, deployed);
+	REQUIRE(std::filesystem::hard_link_count(mfPath) == 2);
+
+	REQUIRE(mf.SaveAtomic(mfPath));
+	REQUIRE(std::filesystem::hard_link_count(mfPath) == 2);
+
+	mf.Upsert("meshes\\armor\\iron\\boots", ManifestEntry{ "IronBoots", "", "fedcba9876543210", "", {}, "2026-12-09T00:00:00Z" });
+	REQUIRE(mf.SaveAtomic(mfPath));
+	Manifest loaded;
+	REQUIRE(loaded.Load(mfPath));
+	REQUIRE(loaded.Find("meshes\\armor\\iron\\boots").has_value());
+}

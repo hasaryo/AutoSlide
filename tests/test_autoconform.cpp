@@ -354,3 +354,45 @@ TEST_CASE("Planner filters AutoConform stems by ArmaStemMeta and uses ManifestFi
 	REQUIRE(stage2.partial.skipped[0].reason == SkipReason::UpToDate);
 	REQUIRE(stage2.partial.skipped[0].detail == "Manifest file stamps match");
 }
+
+TEST_CASE("AutoConform leaves alone a stem whose files a BodySlide set writes", "[autoconform][planner]")
+{
+	TempDir tmp("autoconform_set_output");
+	const auto dataDir = tmp.path / "Data";
+	const auto projectDir = dataDir / "CalienteTools" / "BodySlide";
+
+	// A GenWeights set writes gauntlets_0.nif and gauntlets_1.nif. Something also reads "gauntlets_1" as
+	// an armor stem of its own; conforming it would overwrite the set's gauntlets_1.nif on every launch.
+	REQUIRE(WriteTextFile(projectDir / "SliderSets" / "gauntlets.osp",
+		MakeOsp("Gauntlets", "gauntlets.nif", "meshes\\armor\\imperial\\m", "gauntlets", "Hands", "hands.osd", "Muscle", "Muscle")));
+
+	ProjectLocation loc;
+	loc.projectPath = projectDir;
+	loc.found = true;
+	Catalog cat;
+	REQUIRE(cat.Scan(loc));
+	cat.ResolveConflicts({}, PathUtil::PathToUtf8(dataDir));
+
+	const std::string setStem = "meshes\\armor\\imperial\\m\\gauntlets";
+	const std::string clashStem = setStem + "_1";
+	REQUIRE(cat.WinnersByStem().contains(setStem));
+	REQUIRE(WriteTestNif(dataDir / (setStem + "_0.nif")));
+	REQUIRE(WriteTestNif(dataDir / (setStem + "_1.nif")));
+
+	std::unordered_map<std::string, ArmaStemMeta> stemMeta;
+	stemMeta[clashStem] = ArmaStemMeta{ false, true, false, false, true, (1u << 3) };  // Slot 33 Hands, Male, NPC
+
+	PlannerConfig cfg;
+	cfg.dataDir = dataDir;
+	cfg.projectPath = projectDir;
+	cfg.autoConform = true;
+	cfg.autoConformBsa = false;
+	cfg.maleRefSetName = "HIMBO";
+	cfg.maleRefFp = "1111222233334444";
+
+	const auto stage1 = Planner::PlanStage1(cat, BsaIndex{}, Manifest{}, cfg, { clashStem }, &stemMeta);
+	REQUIRE(std::ranges::none_of(stage1.partial.units, [](const PlannedUnit& u) { return u.kind == UnitKind::AutoConform; }));
+	REQUIRE(std::ranges::any_of(stage1.partial.skipped, [&](const SkippedUnit& s) {
+		return s.outputStem == clashStem && s.reason == SkipReason::SetOutput;
+	}));
+}

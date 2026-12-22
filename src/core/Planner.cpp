@@ -420,6 +420,18 @@ namespace AutoSlide
 
 		// Auto-Conform planning for referenced armors lacking BodySlide .osp projects
 		if (config.autoConform && config.buildTriMorphs && stemMeta) {
+			// Files the BodySlide sets write. A conform stem can name one of them: an armor path read as
+			// "x_1" lands on the x_1.nif of the GenWeights set "x". Conforming it would overwrite the set's
+			// file, and the two would then rebuild each other on every launch.
+			std::unordered_set<std::string> setOutputs;
+			for (const auto& [setStem, setEntry] : catalog.WinnersByStem()) {
+				if (setEntry) {
+					for (auto& rel : Writer::NifRelPaths(setStem, setEntry->genWeights ? OutputNifLayout::GenWeights : OutputNifLayout::SingleNoSuffix)) {
+						setOutputs.insert(std::move(rel));
+					}
+				}
+			}
+
 			for (const auto& [stem, meta] : *stemMeta) {
 				countProgress();
 				// Its BodySlide sets were left out on purpose, so it must not be conformed instead.
@@ -432,6 +444,21 @@ namespace AutoSlide
 					meta.isWorldModelOnly ||
 					!meta.isNpcRace ||
 					!IsConformableBipedSlotMask(meta.slotMask)) {
+					continue;
+				}
+				std::string setOutput;
+				for (const auto& rel : { stem + "_0.nif", stem + "_1.nif", stem + ".nif" }) {
+					if (setOutputs.contains(rel)) {
+						setOutput = rel;
+						break;
+					}
+				}
+				if (!setOutput.empty()) {
+					result.skipped.push_back(SkippedUnit{
+						stem,
+						"AutoConform",
+						SkipReason::SetOutput,
+						"'" + setOutput + "' is written by a BodySlide set" });
 					continue;
 				}
 
