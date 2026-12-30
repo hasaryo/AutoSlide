@@ -412,6 +412,13 @@ namespace AutoSlide::Lifecycle
 
 		void OnUnitFinished(const UnitOutcome& out)
 		{
+			if (out.wouldFailAgain) {
+				std::lock_guard<std::mutex> lock(g_manifestMutex);
+				g_early.manifest.SetFailure(out.outputStem, ManifestFailure{ out.attempt, out.errorMessage });
+				if (std::chrono::steady_clock::now() - g_lastManifestSave >= kManifestSaveInterval) {
+					SaveManifestLocked();
+				}
+			}
 			if (out.skipped) {
 				logs::info("Skipped '{}' ({})", out.outputStem, out.errorMessage);
 				return;
@@ -543,6 +550,7 @@ namespace AutoSlide::Lifecycle
 
 			std::size_t keptForeign = 0;
 			std::size_t leftOut = 0;
+			std::size_t failedBefore = 0;
 			for (const auto& s : plan.skipped) {
 				if (s.reason == SkipReason::ForeignFile) {
 					++keptForeign;
@@ -552,10 +560,17 @@ namespace AutoSlide::Lifecycle
 					logs::debug("Left out '{}' ('{}'): sNeverBuild", s.outputStem, s.setName);
 				} else if (s.reason == SkipReason::SetOutput) {
 					logs::debug("Not conforming '{}': {}", s.outputStem, s.detail);
+				} else if (s.reason == SkipReason::FailedBefore) {
+					++failedBefore;
+					logs::debug("Not trying '{}' ('{}') again: {}", s.outputStem, s.setName, s.detail);
 				}
 			}
 			if (leftOut > 0) {
 				logs::info("Left out {} mesh(es) because of sNeverBuild (bDebugLogging = true lists them)", leftOut);
+			}
+			if (failedBefore > 0) {
+				logs::info("Left alone {} mesh(es) that could not be built before and have not changed since "
+				           "(bDebugLogging = true lists them)", failedBefore);
 			}
 			if (keptForeign > 0) {
 				logs::info("Kept {} existing mesh(es) without comparing them, because of sLooseFilePolicy or morphs made by "
@@ -745,11 +760,13 @@ namespace AutoSlide::Lifecycle
 				pcfg.femaleRefSetName = g_early.femaleBodyWinner->name;
 				pcfg.femaleRefFp = g_early.femaleRefFp;
 				pcfg.femaleRefSliders = &g_early.femaleBodyWinner->sliderNames;
+				pcfg.femaleBody = g_early.femaleBodyWinner;
 			}
 			if (g_early.maleBodyWinner) {
 				pcfg.maleRefSetName = g_early.maleBodyWinner->name;
 				pcfg.maleRefFp = g_early.maleRefFp;
 				pcfg.maleRefSliders = &g_early.maleBodyWinner->sliderNames;
+				pcfg.maleBody = g_early.maleBodyWinner;
 			}
 
 			const auto t0 = std::chrono::steady_clock::now();

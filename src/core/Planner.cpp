@@ -27,6 +27,24 @@ namespace AutoSlide
 			return false;
 		}
 
+		// Raise this when a change makes AutoSlide able to build something it could not build before.
+		constexpr int kAttemptVersion = 1;
+
+		std::string AttemptId(const std::string& fingerprint, const std::string& sources)
+		{
+			return Fingerprint::Sha256Hex16("attempt-v" + std::to_string(kAttemptVersion) + '|' + fingerprint + '|' + sources);
+		}
+
+		bool SkipIfFailedBefore(const Manifest& manifest, const PlannedUnit& unit, const std::string& setName, PlanResult& result)
+		{
+			const auto* failure = manifest.FindFailure(unit.outputStem);
+			if (!failure || failure->attempt != unit.attempt) {
+				return false;
+			}
+			result.skipped.push_back(SkippedUnit{ unit.outputStem, setName, SkipReason::FailedBefore, failure->reason });
+			return true;
+		}
+
 		// expectedRelNifs leaves the .tri out on purpose: some sets have no sliders and never get one.
 		bool IsManifestFastUpToDate(
 			const Manifest& manifest,
@@ -191,13 +209,17 @@ namespace AutoSlide
 				priority = (std::min)(priority, static_cast<int>(kPriorityAlwaysBuild));
 			}
 
+			const auto sliderDefaults = config.maleBody
+				? Catalog::DefaultsToMatchBody(*entry, *config.maleBody, config.femaleBody)
+				: std::vector<SliderDefault>{};
 			const std::string fp = Fingerprint::ComputeUnitFingerprint(
 				*entry,
 				config.projectPath,
 				presetName,
 				&catalog.Presets(),
 				&catalog.GetBuildSelection(),
-				config.buildTriMorphs);
+				config.buildTriMorphs,
+				sliderDefaults);
 
 			// Check loose files in outputDir (and dataDir when splitOutput)
 			std::vector<std::filesystem::path> expectedOutNifs;
@@ -383,12 +405,17 @@ namespace AutoSlide
 			unit.setEntry = entry;
 			unit.outputStem = stem;
 			unit.presetName = presetName;
+			unit.sliderDefaults = sliderDefaults;
 			unit.layout = entry->genWeights ? OutputNifLayout::GenWeights : OutputNifLayout::SingleNoSuffix;
 			unit.fingerprint = fp;
 			unit.replacesExistingTri = needsTri && (triExistsInOut || triExistsInData || bsaIndex.Contains(stem + ".tri"));
 			unit.allowForeignOverwrite = anyForeignInOut;
 			if (!anyOwnedInOut && (splitOutput ? anyLooseInData : allOutExist)) {
 				unit.installedRelNifs = expectedRelNifs;
+			}
+			unit.attempt = AttemptId(fp, "");
+			if (SkipIfFailedBefore(manifest, unit, entry->name, result)) {
+				continue;
 			}
 
 			// Defer BSA archive probe when no loose files exist
@@ -688,6 +715,15 @@ namespace AutoSlide
 					unit.fingerprint = conformFp;
 					unit.replacesExistingTri = triExistsInOut || triExistsInData || bsaIndex.Contains(stem + ".tri");
 					unit.allowForeignOverwrite = anyForeignInOut;
+					std::string sources;
+					for (const auto& rel : relNifs) {
+						const auto stamp = Writer::StampFile(config.dataDir, rel);
+						sources += std::to_string(stamp.fileSize) + ':' + std::to_string(stamp.mtimeTicks) + '|';
+					}
+					unit.attempt = AttemptId(conformFp, sources);
+					if (SkipIfFailedBefore(manifest, unit, "AutoConform", result)) {
+						continue;
+					}
 					result.units.push_back(std::move(unit));
 				} else if (config.autoConformBsa) {
 					const std::string relZero = stem + "_0.nif";
@@ -729,6 +765,11 @@ namespace AutoSlide
 					unit.fingerprint = conformFp;
 					unit.replacesExistingTri = bsaIndex.Contains(stem + ".tri");
 					unit.allowForeignOverwrite = false;
+					unit.attempt = AttemptId(conformFp, "bsa " + std::to_string(bsaIndex.ArchiveStamp(probePrimary)) + '|' +
+						std::to_string(bsaIndex.ArchiveStamp(probeSecondary)));
+					if (SkipIfFailedBefore(manifest, unit, "AutoConform", result)) {
+						continue;
+					}
 
 					stage1.pendingBsaProbes.push_back(PendingBsaProbe{
 						std::move(unit),

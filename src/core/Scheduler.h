@@ -41,9 +41,12 @@ namespace AutoSlide
 		std::string setName;
 		std::string presetName;
 		std::string fingerprint;
+		std::string attempt;
 		int priority = 0;
 		bool success = false;
 		bool skipped = false;
+		// The mesh itself is the reason it was not built, so trying again would give the same result.
+		bool wouldFailAgain = false;
 		// The player's own mesh was already the same, so nothing was written.
 		// committedFileStamps then describe that mesh.
 		bool keptInstalled = false;

@@ -31,6 +31,13 @@ namespace AutoSlide
 		bool keptInstalled = false;
 	};
 
+	// A mesh that could not be built, or that has nothing to morph.
+	struct ManifestFailure
+	{
+		std::string attempt;  // see PlannedUnit::attempt
+		std::string reason;
+	};
+
 	class Manifest
 	{
 	public:
@@ -41,10 +48,19 @@ namespace AutoSlide
 		void Upsert(const std::string& outputStem, ManifestEntry entry);
 		bool Remove(const std::string& outputStem);
 
+		// Forgotten again by Upsert.
+		void SetFailure(const std::string& outputStem, ManifestFailure failure);
+		const ManifestFailure* FindFailure(const std::string& outputStem) const;
+
 		const std::unordered_map<std::string, ManifestEntry>& Entries() const noexcept { return entries_; }
-		void Clear() noexcept { entries_.clear(); }
+		void Clear() noexcept
+		{
+			entries_.clear();
+			failures_.clear();
+		}
 
 	private:
 		std::unordered_map<std::string, ManifestEntry> entries_;
+		std::unordered_map<std::string, ManifestFailure> failures_;
 	};
 }

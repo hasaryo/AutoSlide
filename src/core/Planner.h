@@ -72,6 +72,9 @@ namespace AutoSlide
 		std::string maleRefSetName;
 		std::string maleRefFp;
 		const std::vector<std::string>* maleRefSliders = nullptr;
+		// The body sets themselves, for Catalog::DefaultsToMatchBody.
+		const CatalogSetEntry* femaleBody = nullptr;
+		const CatalogSetEntry* maleBody = nullptr;
 	};
 
 	enum class UnitKind
@@ -87,9 +90,13 @@ namespace AutoSlide
 		const CatalogSetEntry* setEntry = nullptr;
 		std::string outputStem;
 		std::string presetName;
+		std::vector<SliderDefault> sliderDefaults;
 		ReferenceBodyKind refKind = ReferenceBodyKind::FemaleBody;
 		OutputNifLayout layout = OutputNifLayout::GenWeights;
 		std::string fingerprint;
+		// Identifies everything that decides whether this can be built. If it fails, it is not tried again
+		// until this changes.
+		std::string attempt;
 		bool replacesExistingTri = false;
 		bool allowForeignOverwrite = false;
 		std::string memNifSmall;
@@ -108,7 +115,8 @@ namespace AutoSlide
 		ArchiveAlreadyMorphed,
 		BodyDisabled,
 		Excluded,  // sNeverBuild
-		SetOutput  // Auto-Conform stem whose files a BodySlide set writes
+		SetOutput,  // Auto-Conform stem whose files a BodySlide set writes
+		FailedBefore  // and nothing it depends on has changed since
 	};
 
 	struct SkippedUnit

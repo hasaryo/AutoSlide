@@ -265,6 +265,12 @@ namespace AutoSlide
 		outcome.conformedShapes = conformed.conformedShapes;
 		outcome.conformedSliders = conformed.conformedSliders;
 		outcome.errorMessage = std::move(conformed.errorMessage);
+		// Not with a file that could not be read or an original from the backup folder: neither is part of the attempt.
+		outcome.wouldFailAgain = !source.presetBaked &&
+			(conformed.status == ConformInMemoryResult::Status::NotEligible ||
+				conformed.status == ConformInMemoryResult::Status::NoMorphsGenerated ||
+				conformed.status == ConformInMemoryResult::Status::UnsupportedNifVersion ||
+				conformed.status == ConformInMemoryResult::Status::VertexCountMismatch);
 
 		if (conformed.status == ConformInMemoryResult::Status::NotEligible ||
 			conformed.status == ConformInMemoryResult::Status::AlreadyMorphed ||
@@ -320,6 +326,7 @@ namespace AutoSlide
 		req.presets = config_.presets;
 		req.presetName = item.presetName;
 		req.buildSelection = config_.buildSelection;
+		req.sliderDefaults = item.sliderDefaults;
 		req.buildTriMorphs = config_.buildTriMorphs;
 		req.stampAutoSlideMarker = config_.stampAutoSlideMarker;
 		req.fingerprint = item.fingerprint;
@@ -329,6 +336,13 @@ namespace AutoSlide
 		outcome.genWeights = built.genWeights;
 		if (built.status != BuildInMemoryResult::Status::Ok) {
 			outcome.errorMessage = std::move(built.errorMessage);
+			std::error_code ec;
+			const auto inputNif = config_.projectPath / "ShapeData" / PathUtil::Utf8Path(item.setEntry->dataFolder) /
+			                      PathUtil::Utf8Path(item.setEntry->inputFile);
+			// Only what the input mesh alone decides: the slider data files are not part of the fingerprint.
+			outcome.wouldFailAgain =
+				built.status == BuildInMemoryResult::Status::UnsupportedNifVersion ||
+				(built.status == BuildInMemoryResult::Status::FailedLoadNif && !std::filesystem::exists(inputNif, ec) && !ec);
 			return;
 		}
 
@@ -363,6 +377,7 @@ namespace AutoSlide
 		outcome.setName = item.setEntry ? item.setEntry->name : "AutoConform";
 		outcome.presetName = item.presetName;
 		outcome.fingerprint = item.fingerprint;
+		outcome.attempt = item.attempt;
 		outcome.priority = item.priority;
 
 		// One broken mesh must not take the game down with it.

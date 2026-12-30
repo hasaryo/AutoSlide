@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "SliderDefault.h"
 #include "components/BuildSelection.h"
 #include "components/SliderGroup.h"
 #include "components/SliderPresets.h"
@@ -38,6 +39,7 @@ namespace AutoSlide
 		std::string mo2ModName;
 		std::size_t mo2PriorityRank = (std::numeric_limits<std::size_t>::max)();
 		std::vector<std::string> sliderNames;
+		std::vector<SliderDefault> sliderDefaults;  // of visible shape sliders, only those that are not 0
 		std::vector<std::string> groups;
 	};
 
@@ -111,6 +113,15 @@ namespace AutoSlide
 
 		// Whether ResolveConflicts left out every set of this mesh.
 		bool IsExcluded(const std::string& stem) const;
+
+		// The slider values that armor has to start from to have the shape of this body when no preset sets them,
+		// or nothing if its own defaults already do. Many HIMBO refits have the default values of an older,
+		// more muscular HIMBO, while HIMBO's body starts at 0: they come out larger than the body.
+		// Also nothing for sets that have at least as many sliders in common with otherBody, the other sex.
+		static std::vector<SliderDefault> DefaultsToMatchBody(
+			const CatalogSetEntry& set,
+			const CatalogSetEntry& body,
+			const CatalogSetEntry* otherBody);
 
 		// The installed mod that shapes bodies in game through morphs, or empty if there is none.
 		static std::string FindInGameBodyMod(const std::filesystem::path& dataDir);

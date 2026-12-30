@@ -18,7 +18,7 @@ namespace AutoSlide
 {
 	bool Manifest::Load(const std::filesystem::path& path)
 	{
-		entries_.clear();
+		Clear();
 
 		std::error_code ec;
 		if (!std::filesystem::is_regular_file(path, ec)) {
@@ -71,9 +71,16 @@ namespace AutoSlide
 				}
 				entries_[PathUtil::NormalizeDataRelPath(stem)] = std::move(entry);
 			}
+			if (j.contains("failures") && j["failures"].is_object()) {
+				for (const auto& [stem, val] : j["failures"].items()) {
+					if (val.is_object()) {
+						SetFailure(stem, ManifestFailure{ val.value("attempt", ""), val.value("reason", "") });
+					}
+				}
+			}
 			return true;
 		} catch (...) {
-			entries_.clear();
+			Clear();
 			return false;
 		}
 	}
@@ -115,6 +122,13 @@ namespace AutoSlide
 			entriesObj[stem] = std::move(entryObj);
 		}
 		j["entries"] = std::move(entriesObj);
+		if (!failures_.empty()) {
+			nlohmann::json failuresObj = nlohmann::json::object();
+			for (const auto& [stem, failure] : failures_) {
+				failuresObj[stem] = nlohmann::json{ { "attempt", failure.attempt }, { "reason", failure.reason } };
+			}
+			j["failures"] = std::move(failuresObj);
+		}
 
 		// "replace": set names come from mods and are not always valid UTF-8, which would throw otherwise.
 		const std::string text = j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
@@ -166,7 +180,20 @@ namespace AutoSlide
 
 	void Manifest::Upsert(const std::string& outputStem, ManifestEntry entry)
 	{
-		entries_[PathUtil::NormalizeDataRelPath(outputStem)] = std::move(entry);
+		const std::string stem = PathUtil::NormalizeDataRelPath(outputStem);
+		failures_.erase(stem);
+		entries_[stem] = std::move(entry);
+	}
+
+	void Manifest::SetFailure(const std::string& outputStem, ManifestFailure failure)
+	{
+		failures_[PathUtil::NormalizeDataRelPath(outputStem)] = std::move(failure);
+	}
+
+	const ManifestFailure* Manifest::FindFailure(const std::string& outputStem) const
+	{
+		const auto it = failures_.find(PathUtil::NormalizeDataRelPath(outputStem));
+		return it == failures_.end() ? nullptr : &it->second;
 	}
 
 	bool Manifest::Remove(const std::string& outputStem)

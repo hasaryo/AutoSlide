@@ -30,7 +30,7 @@ namespace
 			"autoslide-golden - Headless BodySlide golden build & structural NIF/TRIP diff CLI\n\n"
 			"Build mode:\n"
 			"  autoslide-golden --project-path <dir> --out-dir <dir> (--set <name>... | --all)\n"
-			"                   [--preset <name>] [--no-tri] [--marker]\n\n"
+			"                   [--preset <name>] [--body-set <name>] [--no-tri] [--marker]\n\n"
 			"Conform mode:\n"
 			"  autoslide-golden --conform --project-path <dir> --ref-set <name> --input-nif <file> --out-dir <dir>\n"
 			"                   [--ref-osp <file>] [--preset <name>] [--marker]\n\n"
@@ -42,6 +42,7 @@ namespace
 			"  --set <name>          Build specific SliderSet (repeatable)\n"
 			"  --all                 Build all resolved winning SliderSets\n"
 			"  --preset <name>       Preset name (default: empty = zeroed sliders)\n"
+			"  --body-set <name>     Start armor from the slider values of this male body set, like the plugin does\n"
 			"  --no-tri              Disable .tri morph generation\n"
 			"  --marker              Stamp AutoSlide root marker (OFF by default for golden diff)\n"
 			"  --compare <A> <B>     Structurally compare all .nif and .tri files between A and B\n"
@@ -265,6 +266,7 @@ int main(int argc, char** argv)
 	std::string projectPath;
 	std::string outDir;
 	std::string presetName;
+	std::string bodySetName;
 	std::vector<std::string> setNames;
 	bool buildAll = false;
 	bool buildTri = true;
@@ -292,6 +294,8 @@ int main(int argc, char** argv)
 			buildAll = true;
 		} else if (arg == "--preset" && i + 1 < argc) {
 			presetName = argv[++i];
+		} else if (arg == "--body-set" && i + 1 < argc) {
+			bodySetName = argv[++i];
 		} else if (arg == "--no-tri") {
 			buildTri = false;
 		} else if (arg == "--marker") {
@@ -494,6 +498,12 @@ int main(int argc, char** argv)
 		}
 	}
 
+	const auto* bodySet = bodySetName.empty() ? nullptr : catalog.FindSetByName(bodySetName);
+	if (!bodySetName.empty() && !bodySet) {
+		std::cerr << "SliderSet not found: " << bodySetName << "\n";
+		return 1;
+	}
+
 	std::size_t failed = 0;
 	for (const auto* entry : targets) {
 		BuildRequest req;
@@ -506,6 +516,9 @@ int main(int argc, char** argv)
 		req.buildSelection = &catalog.GetBuildSelection();
 		req.buildTriMorphs = buildTri;
 		req.stampAutoSlideMarker = stampMarker;
+		if (bodySet) {
+			req.sliderDefaults = Catalog::DefaultsToMatchBody(*entry, *bodySet, nullptr);
+		}
 
 		auto built = BuildPipeline::BuildInMemory(req);
 		if (built.status != BuildInMemoryResult::Status::Ok) {

@@ -179,7 +179,8 @@ namespace AutoSlide
 		const std::string& presetName,
 		const PresetCollection* presets,
 		const BuildSelection* buildSelection,
-		bool buildTriMorphs)
+		bool buildTriMorphs,
+		const std::vector<SliderDefault>& sliderDefaults)
 	{
 		std::ostringstream oss;
 		oss << "v1|" << setEntry.name << '|' << setEntry.outputStem << '|';
@@ -215,6 +216,14 @@ namespace AutoSlide
 				if (bs->HasZapChoice(setEntry.name, sliderName)) {
 					oss << sliderName << '=' << (bs->GetZapChoice(setEntry.name, sliderName) ? '1' : '0') << ';';
 				}
+			}
+		}
+
+		// Only there if it applies, so that everything else keeps the fingerprint it was built with.
+		if (!sliderDefaults.empty()) {
+			oss << "|defaults=";
+			for (const auto& def : sliderDefaults) {
+				oss << def.name << '=' << def.big << ',' << def.small << ';';
 			}
 		}
 

@@ -3,10 +3,11 @@
 BodySlide and Outfit Studio
 See the included LICENSE file
 */
-// Modified 2026-12-09, 2026-12-13 for AutoSlide (headless C++23 port, GPL-3.0-or-later).
+// Modified 2026-12-09, 2026-12-13, 2026-12-26 for AutoSlide (headless C++23 port, GPL-3.0-or-later).
 
 #pragma once
 
+#include "SliderDefault.h"
 #include "components/BuildSelection.h"
 #include "components/SliderPresets.h"
 #include "components/SliderSet.h"
@@ -29,6 +30,8 @@ namespace AutoSlide
 		const PresetCollection* presets = nullptr;
 		std::string presetName;
 		const BuildSelection* buildSelection = nullptr;
+		// Used instead of the set's own defaults, see Catalog::DefaultsToMatchBody.
+		std::vector<SliderDefault> sliderDefaults;
 
 		bool buildTriMorphs = true;
 		bool forceNormals = false;

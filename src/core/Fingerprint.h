@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "SliderDefault.h"
 #include "components/BuildSelection.h"
 #include "components/SliderPresets.h"
 
@@ -9,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace AutoSlide
 {
@@ -26,7 +28,8 @@ namespace AutoSlide
 			const std::string& presetName,
 			const PresetCollection* presets,
 			const BuildSelection* buildSelection,
-			bool buildTriMorphs);
+			bool buildTriMorphs,
+			const std::vector<SliderDefault>& sliderDefaults = {});
 
 		static std::string ComputeReferenceBodyFingerprint(
 			const CatalogSetEntry& bodyEntry,

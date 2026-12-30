@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
-#include <unordered_set>
+#include <unordered_map>
 #include <vector>
 
 namespace AutoSlide
@@ -41,6 +41,9 @@ namespace AutoSlide
 		// Fast negative check: returns true if any indexed BSA contains relPath (e.g. "meshes\\armor\\cuirass_0.nif").
 		bool Contains(std::string_view relPath) const;
 
+		// Changes when an archive with this file is added, removed or replaced. 0 = in no archive.
+		std::uint64_t ArchiveStamp(std::string_view relPath) const;
+
 		std::size_t ArchiveCount() const noexcept { return archiveCount_; }
 		std::size_t EntryCount() const noexcept { return entries_.size(); }
 		const std::vector<std::string>& Warnings() const noexcept { return warnings_; }
@@ -53,7 +56,10 @@ namespace AutoSlide
 		}
 
 	private:
-		std::unordered_set<BsaKey, BsaKeyHash> entries_;
+		using Entries = std::unordered_map<BsaKey, std::uint64_t, BsaKeyHash>;  // -> ArchiveStamp
+		Entries::const_iterator Find(std::string_view relPath) const;
+
+		Entries entries_;
 		std::vector<std::string> warnings_;
 		std::size_t archiveCount_ = 0;
 	};

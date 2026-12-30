@@ -3,7 +3,7 @@
 BodySlide and Outfit Studio
 See the included LICENSE file
 */
-// Modified 2026-12-09, 2026-12-13 for AutoSlide (headless C++23 port, GPL-3.0-or-later).
+// Modified 2026-12-09, 2026-12-13, 2026-12-26 for AutoSlide (headless C++23 port, GPL-3.0-or-later).
 
 #include "BuildPipeline.h"
 
@@ -26,6 +26,11 @@ using namespace nifly;
 
 namespace AutoSlide
 {
+	bool ChangesShape(const SliderData& slider)
+	{
+		return !slider.bHidden && !slider.bZap && !slider.bUV && !slider.bClamp && !slider.bToggle;
+	}
+
 	namespace
 	{
 		struct ContinuousRange
@@ -364,6 +369,16 @@ namespace AutoSlide
 
 		DiffDataSets currentDiffs;
 		currentSet.LoadSetDiffData(currentDiffs);
+
+		for (const auto& def : req.sliderDefaults) {
+			for (size_t s = 0; s < currentSet.size(); ++s) {
+				auto& slider = currentSet[s];
+				if (slider.name == def.name && ChangesShape(slider)) {
+					slider.defSmallValue = def.small;
+					slider.defBigValue = def.big;
+				}
+			}
+		}
 
 		auto getPresetBig = [&](const std::string& sliderName, float defVal) -> float {
 			float val = defVal;

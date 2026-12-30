@@ -486,6 +486,9 @@ namespace AutoSlide
 				entry.sliderNames.reserve(ss.size());
 				for (std::size_t i = 0; i < ss.size(); ++i) {
 					entry.sliderNames.push_back(ss[i].name);
+					if (ChangesShape(ss[i]) && (ss[i].defSmallValue != 0.0f || ss[i].defBigValue != 0.0f)) {
+						entry.sliderDefaults.push_back({ ss[i].name, ss[i].defSmallValue, ss[i].defBigValue, ss[i].bInvert });
+					}
 				}
 
 				groups_.GetOutfitGroups(setName, entry.groups);
@@ -776,6 +779,47 @@ namespace AutoSlide
 			found = std::ranges::find_if(names, [&](const std::string& n) { return PathUtil::EqualsInsens(n, name); });
 		}
 		return found == names.end() ? std::nullopt : std::optional(*found);
+	}
+
+	std::vector<SliderDefault> Catalog::DefaultsToMatchBody(
+		const CatalogSetEntry& set,
+		const CatalogSetEntry& body,
+		const CatalogSetEntry* otherBody)
+	{
+		const auto hasSlider = [](const CatalogSetEntry& entry, const std::string& name) {
+			return std::ranges::find(entry.sliderNames, name) != entry.sliderNames.end();
+		};
+		const auto findDefault = [](const CatalogSetEntry& entry, const std::string& name) {
+			const auto it = std::ranges::find(entry.sliderDefaults, name, &SliderDefault::name);
+			return it == entry.sliderDefaults.end() ? nullptr : &*it;
+		};
+
+		std::vector<SliderDefault> out;
+		for (const auto& own : set.sliderDefaults) {
+			const auto* wanted = findDefault(body, own.name);
+			if (!hasSlider(body, own.name) || own.inverted != (wanted && wanted->inverted)) {
+				continue;
+			}
+			const SliderDefault value = wanted ? *wanted : SliderDefault{ own.name };
+			if (value.small != own.small || value.big != own.big) {
+				out.push_back(value);
+			}
+		}
+		for (const auto& wanted : body.sliderDefaults) {
+			if (!wanted.inverted && hasSlider(set, wanted.name) && !findDefault(set, wanted.name)) {
+				out.push_back(wanted);
+			}
+		}
+
+		if (!out.empty() && otherBody) {
+			const auto shared = [&](const CatalogSetEntry& entry) {
+				return std::ranges::count_if(set.sliderNames, [&](const std::string& name) { return hasSlider(entry, name); });
+			};
+			if (shared(*otherBody) >= shared(body)) {
+				out.clear();
+			}
+		}
+		return out;
 	}
 
 	bool Catalog::PresetFits(const std::string& presetName, const std::string& bodyStem) const

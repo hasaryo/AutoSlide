@@ -3,7 +3,7 @@
 BodySlide and Outfit Studio
 See the included LICENSE file
 */
-// Modified 2026-12-12, 2026-12-13 for AutoSlide (headless C++23 auto-conform port, GPL-3.0-or-later).
+// Modified 2026-12-12, 2026-12-13, 2026-12-26 for AutoSlide (headless C++23 auto-conform port, GPL-3.0-or-later).
 
 #include "bodyslide/AutoConform.h"
 #include "bodyslide/BuildPipeline.h"
@@ -484,9 +484,8 @@ namespace AutoSlide
 		const int smoothIterations = (std::max)(0, req.options.smoothIterations);
 		const float smoothStrength = std::clamp(req.options.smoothStrength, 0.0f, 1.0f);
 
-		std::vector<kd_query_result<std::uint16_t>> queryBuf;
+		std::vector<NiShape*> conformable;
 		std::unordered_set<std::string> emittedShapes;
-
 		for (auto* shape : bigShapes) {
 			if (!shape || !shape->IsSkinned()) {
 				continue;
@@ -507,15 +506,27 @@ namespace AutoSlide
 				continue;
 			}
 
-			NiShape* shapeSmall = nullptr;
-			std::vector<Vector3> vertsLow;
+			// Checked for all shapes before the first one is conformed, which can take many seconds.
 			if (req.layout == OutputNifLayout::GenWeights) {
-				shapeSmall = result.nifSmall.FindBlockByName<NiShape>(shapeName);
+				const auto* shapeSmall = result.nifSmall.FindBlockByName<NiShape>(shapeName);
 				if (!shapeSmall || shapeSmall->GetNumVertices() != numVerts) {
 					result.status = ConformInMemoryResult::Status::VertexCountMismatch;
 					result.errorMessage = "Vertex count mismatch on shape '" + shapeName + "'";
 					return result;
 				}
+			}
+			conformable.push_back(shape);
+		}
+
+		std::vector<kd_query_result<std::uint16_t>> queryBuf;
+		for (auto* shape : conformable) {
+			const std::string shapeName = shape->name.get();
+			const std::uint32_t numVerts = shape->GetNumVertices();
+
+			NiShape* shapeSmall = nullptr;
+			std::vector<Vector3> vertsLow;
+			if (req.layout == OutputNifLayout::GenWeights) {
+				shapeSmall = result.nifSmall.FindBlockByName<NiShape>(shapeName);
 				if (applyPreset) {
 					result.nifSmall.GetVertsForShape(shapeSmall, vertsLow);
 				}

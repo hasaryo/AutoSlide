@@ -38,12 +38,18 @@ namespace AutoSlide
 			try {
 				bsa::tes4::archive archive;
 				archive.read(bsaPath);
+				std::error_code statEc;
+				const auto size = std::filesystem::file_size(bsaPath, statEc);
+				const auto time = std::filesystem::last_write_time(bsaPath, statEc);
+				const auto stamp = std::hash<std::string>{}(PathUtil::PathToUtf8(bsaPath.filename()) + '|' +
+					std::to_string(size) + '|' + std::to_string(time.time_since_epoch().count()));
 
 				for (const auto& [dirKey, dir] : archive) {
 					const auto dirNumeric = dirKey.hash().numeric();
 					for (const auto& [fileKey, file] : dir) {
 						(void)file;
-						entries_.insert(BsaKey{ dirNumeric, fileKey.hash().numeric() });
+						auto& combined = entries_[BsaKey{ dirNumeric, fileKey.hash().numeric() }];
+						combined = combined * 31 + stamp;
 					}
 				}
 
@@ -58,13 +64,24 @@ namespace AutoSlide
 
 	bool BsaIndex::Contains(std::string_view relPath) const
 	{
+		return Find(relPath) != entries_.end();
+	}
+
+	std::uint64_t BsaIndex::ArchiveStamp(std::string_view relPath) const
+	{
+		const auto it = Find(relPath);
+		return it == entries_.end() ? 0 : it->second;
+	}
+
+	BsaIndex::Entries::const_iterator BsaIndex::Find(std::string_view relPath) const
+	{
 		if (entries_.empty() || relPath.empty()) {
-			return false;
+			return entries_.end();
 		}
 
 		std::string norm = PathUtil::NormalizeDataRelPath(relPath);
 		if (norm.empty()) {
-			return false;
+			return entries_.end();
 		}
 
 		const auto sep = norm.find_last_of('\\');
@@ -80,6 +97,6 @@ namespace AutoSlide
 
 		const auto dirHash = bsa::tes4::hashing::hash_directory(dirPart).numeric();
 		const auto fileHash = bsa::tes4::hashing::hash_file(filePart).numeric();
-		return entries_.contains(BsaKey{ dirHash, fileHash });
+		return entries_.find(BsaKey{ dirHash, fileHash });
 	}
 }
